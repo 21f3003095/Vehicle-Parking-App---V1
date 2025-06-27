@@ -25,15 +25,9 @@ def login_post():
         return redirect(url_for('login'))
     
     user = User.query.filter_by(username=username).first()
-
-    if not user or not check_password_hash(user.passhash, password):
-        flash('Please fill in all fields')
-        return redirect(url_for('login'))
     
-    user = User.query.filter_by(username=username).first()
-
     if not user:
-        flash('User not exist')
+        flash('Username does not exist')
         return redirect(url_for('login'))
     if not check_password_hash(user.passhash, password):
         flash('Incorrect password')
