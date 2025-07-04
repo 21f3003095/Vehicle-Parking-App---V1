@@ -2,23 +2,49 @@ from flask import render_template, request, redirect , url_for, flash, session
 from app import app
 from models import db, User, Category, Product, Cart, Transaction, Order
 from werkzeug.security import check_password_hash, generate_password_hash
+from functools import wraps
+from datetime import datetime
 
+                                        # authorization
+def auth_required(function):
+    @wraps(function)
+    def inner(*args, **kwargs):
+        if 'user_id' in session:
+            return function(*args, **kwargs)
+        else:
+            flash('Please login to continue')
+            return redirect(url_for('login'))
+    return inner
+
+                                        #admin authorization
+def admin_required(function):
+    @wraps(function)
+    def inner(*args, **kwargs):
+        if 'user_id' not in session:
+            flash('Please login to continue')
+            return redirect(url_for('login'))
+        user= User.query.get(session['user_id'])
+        if not user.is_admin:
+            flash('You are not authorized to access this page')
+            return redirect(url_for('index'))
+        return function(*args, **kwargs)
+    return inner
+
+                                                #index page
 @app.route('/')
+@auth_required
 def index():
-
-    if 'user_id' in session:
+        user= User.query.get(session['user_id'])
+        if user.is_admin:
+            return redirect(url_for('admin'))
         return render_template('index.html')
-    else:
-        flash('Please login to continue')
-        return redirect(url_for('login'))
 
+
+
+                                                #login page
 @app.route('/login')
 def login():
     return render_template('login.html')
-
-@app.route('/register')
-def register():
-    return render_template('register.html')
 
 @app.route('/login', methods=['POST'])
 def login_post():
@@ -42,6 +68,12 @@ def login_post():
     flash('Login successful')
     return redirect(url_for('index'))
 
+
+
+                                            #register page
+@app.route('/register')
+def register():
+    return render_template('register.html')
 
 @app.route('/register', methods=['POST'])
 def register_post():
@@ -70,3 +102,184 @@ def register_post():
     db.session.add(new_user)
     db.session.commit()
     return redirect(url_for('login'))
+
+
+
+                                                    # profile page
+@app.route('/profile')
+@auth_required
+def profile():
+        user = User.query.get(session['user_id'])
+        return render_template('profile.html', user=user)
+
+@app.route('/profile', methods=['POST'])
+@auth_required
+def profile_post():
+    username = request.form.get('username')
+    cpassword = request.form.get('cpassword')
+    password = request.form.get('password')
+    name = request.form.get('name')
+
+    if not username or not cpassword or not password:
+        flash('Please fill in all required fields')
+        return redirect(url_for('profile'))
+    
+    user= User.query.get(session['user_id'])
+    if not check_password_hash(user.passhash, cpassword):
+        flash('Current password is incorrect')
+        return redirect(url_for('profile'))
+    
+    if username != user.username:
+        new_username = User.query.filter_by(username=username).first()
+        if new_username:
+            flash('Username already exists')
+            return redirect(url_for('profile'))
+    
+    new_passhash_hash = generate_password_hash(password)
+    user.username = username
+    user.passhash = new_passhash_hash
+    user.name = name
+    db.session.commit()
+    flash('Profile updated successfully')
+    return redirect(url_for('profile'))
+    
+@app.route('/logout')
+@auth_required
+def logout():
+    session.pop('user_id', None)
+    flash('You have been logged out')
+    return redirect(url_for('login'))
+
+
+
+                                                # admin page
+@app.route('/admin')
+@admin_required
+def admin():
+    categories= Category.query.all()
+    return render_template('admin.html', categories=categories)    
+
+@app.route('/categories/add')
+@admin_required
+def add_category():
+    return render_template('category/add.html')
+
+@app.route('/categories/add', methods=['POST'])
+@admin_required
+def add_category_post():
+    name= request.form.get('name')
+
+    if not name:
+        flash('Please fill out all fields')
+        return render_template('add_category')
+
+    category = Category.query.filter_by(name=name).first()
+    if category:
+        flash('Username already exists')
+        return redirect(url_for('admin'))
+
+    category = Category(name=name)
+    db.session.add(category)
+    db.session.commit()
+    flash('Category added successfully')
+    return redirect(url_for('admin'))
+
+@app.route('/categories/<int:id>/show')
+@admin_required
+def show_category(id):
+    category= Category.query.get(id)
+    return render_template('category/show.html', category=category)
+
+@app.route('/categories/<int:id>/edit')
+@admin_required
+def edit_category(id):
+    category= Category.query.get(id)
+    if not category:
+        flash('Category does not exist')
+        return redirect(url_for('admin'))
+    return render_template('category/edit.html', category=category)
+
+@app.route('/categories/<int:id>/edit', methods=['POST'])
+@admin_required
+def edit_category_post(id):
+    category= Category.query.get(id)
+    if not category:
+        flash('Category does not exist')
+        return redirect(url_for('admin'))
+    
+    name= request.form.get('name')
+    if not name:
+        flash('Please fill out all fields')
+        return render_template(url_for('edit_category', id=id))
+    
+    category = Category.query.filter_by().first()
+    if category:
+        flash('Username already exists')
+        return redirect(url_for('admin'))
+    category.name=name
+    db.session.commit()
+    flash('Category updated successfully')
+    return redirect(url_for('admin'))
+
+@app.route('/categories/<int:id>/delete')
+@admin_required
+def delete_category(id):
+    category= Category.query.get(id)
+    return render_template('category/delete.html', category=category)
+
+@app.route('/categories/<int:id>/delete', methods=['POST'])
+@admin_required
+def delete_category_post(id):
+    category= Category.query.get(id)
+    db.session.delete(category)
+    db.session.commit()
+    flash('Category deleted successfully')
+    return redirect(url_for('admin'))
+
+
+@app.route('/product/add/<int:category_id>')
+@admin_required
+def add_product(category_id):
+    categories= Category.query.all()
+    category= Category.query.get(category_id)
+    if not category:
+        flash('Category does not exist')
+        return redirect(url_for('admin'))
+    return render_template('product/add.html', category=category, categories=categories)
+
+@app.route('/product/add/', methods=['POST'])
+@admin_required
+def add_product_post():
+    name=request.form.get('name')
+    price=request.form.get('price')
+    category_id=request.form.get('category_id')
+    quantity=request.form.get('q')
+    man_date=request.form.get('man_date')
+
+    category= Category.query.get(category_id)
+    if not category:
+            flash('Category does not exist')
+            return redirect(url_for('admin'))
+    
+    try:
+        quantity=int(quantity)
+        price= float(price)
+        man_date= datetime.strptime(man_date, '%Y-%m-%d')
+    except ValueError:
+        flash('Invalid quantity or price')
+        return redirect(url_for('add_product', category_id=category_id))
+    
+    if price <=0 or quantity <=0:
+        flash('Invalid quantity or price')
+        return redirect(url_for('add_product', category_id=category_id))
+
+    if man_date > datetime.now():
+        flash('Invalid Manufacturing date')
+        return redirect(url_for('add_product', category_id=category_id))
+
+   
+    product = Product(name=name, price=price, category=category, quantity=quantity, man_date=man_date)
+    db.session.add(product)
+    db.session.commit()
+    flash('Category added successfully')
+    return redirect(url_for('show_category', id= category_id))
