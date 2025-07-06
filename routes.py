@@ -37,9 +37,40 @@ def index():
         user= User.query.get(session['user_id'])
         if user.is_admin:
             return redirect(url_for('admin'))
-        return render_template('index.html')
+        categories= Category.query.all()
+        return render_template('index.html', categories=categories)
 
+@app.route('/add_to_cart/<int:product_id>', methods=['POST'])
+@auth_required
+def add_to_cart(product_id):
+        product= Product.query.get(product_id)
+        if not product:
+            flash('Product does not exist')
+            return redirect(url_for('index'))
+        quantity= request.form.get('quantity')
+        try:
+            quantity=int(quantity)
+        except ValueError:
+            flash('Invalid quantity')
+            return redirect(url_for('index'))
+        if quantity <= 0 or quantity > product.quantity:
+            flash(f'Invalid quantity, should be between 1 and {product.quantity}')
+            return redirect(url_for('index'))
 
+        cart =Cart.query.filter_by(user_id=session['user_id'], product_id=product_id).first()
+
+        if cart:
+            if quantity + cart.quantity > product.quantity:
+                flash(f'Invalid quantity, should be between 1 and {product.quantity}')
+                return redirect(url_for('index'))
+            cart.quantity += quantity
+        else:
+            cart = Cart(user_id=session['user_id'], product_id=product_id, quantity=quantity)
+            db.session.add(cart)
+
+        db.session.commit()
+        flash(f'Product added to cart successfully')
+        return redirect(url_for('index'))
 
                                                 #login page
 @app.route('/login')
@@ -173,10 +204,10 @@ def add_category_post():
         flash('Please fill out all fields')
         return render_template('add_category')
 
-    category = Category.query.filter_by(name=name).first()
-    if category:
-        flash('Username already exists')
-        return redirect(url_for('admin'))
+    # category = Category.query.filter_by(name=name).first()
+    # if category:
+    #     flash('Username already exists')
+    #     return redirect(url_for('admin'))
 
     category = Category(name=name)
     db.session.add(category)
@@ -212,10 +243,10 @@ def edit_category_post(id):
         flash('Please fill out all fields')
         return render_template(url_for('edit_category', id=id))
     
-    category = Category.query.filter_by().first()
-    if category:
-        flash('Username already exists')
-        return redirect(url_for('admin'))
+    # category = Category.query.filter_by().first()
+    # if category:
+    #     flash('Username already exists')
+    #     return redirect(url_for('admin'))
     category.name=name
     db.session.commit()
     flash('Category updated successfully')
