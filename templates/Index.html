@@ -8,20 +8,21 @@
             <h2>{{category.name}}</h2>
             <div class="products">    
                 {% for product in category.products %}
+                {% if (param == 'pname' and pname.lower() in product.name.lower()) or (param == 'price' and product.price <= price) or (not param) %}
                     <div class="card" style="width: 19rem;">
                     <img src="https://picsum.photos/200/200" class="card-img-top" alt="{{product.name}}">
                     <div class="card-body">
                         <h5 class="card-title">{{product.name}}</h5>
                         <p class="card-text">
-                            <div class="Price">
+                            <div class="price">
                                 <strong>Price:</strong>
                                 &#8377;{{product.price}}
                             </div>
-                            <div class="Available">
+                            <div class="quantity">
                                 <strong>Available:</strong>
                                 {{product.quantity}}
                             </div>
-                            <div class="Manufacturing">
+                            <div class="man_date">
                                 <strong>Manufacturing:</strong>
                                 {{product.man_date}}
                             </div>
@@ -42,7 +43,7 @@
                         </div>
                     </div>
                     </div>
-                
+                {% endif %}
                 {% endfor %}
             </div>
         {% endfor %}
