@@ -1,11 +1,12 @@
 from flask import render_template, request, redirect , url_for, flash, session
 from app import app
-from models import db, User, Category, Product, Cart, Transaction, Order
+from models import db, User, Parking_lot, Parking_spot, Booking_spot, Reservation
 from werkzeug.security import check_password_hash, generate_password_hash
 from functools import wraps
 from datetime import datetime
+from sqlalchemy import func
 
-                                        # authorization
+                                        # authorization 
 def auth_required(function):
     @wraps(function)
     def inner(*args, **kwargs):
@@ -30,6 +31,8 @@ def admin_required(function):
         return function(*args, **kwargs)
     return inner
 
+
+
                                                 #index page
 @app.route('/')
 @auth_required
@@ -37,59 +40,51 @@ def index():
         user= User.query.get(session['user_id'])
         if user.is_admin:
             return redirect(url_for('admin'))
-        categories= Category.query.all()
+        parking_lots= Parking_lot.query.all()
 
-        parameter = request.args.get('parameter')
-        query = request.args.get('query')
+                                        # for searchbar
+        query = request.args.get('query', '').strip()
+        parking_lots = []
+
+        if query:
+            try:
+                price_limit = float(query)
+                parking_lots = Parking_lot.query.filter(Parking_lot.price_per_hour <= price_limit).all()
+            except ValueError:
+                parking_lots = Parking_lot.query.filter(
+                    (Parking_lot.name.ilike(f'%{query}%')) |
+                    (Parking_lot.address.ilike(f'%{query}%'))).all()
+        else:
+            parking_lots = Parking_lot.query.all()
 
         parameters = {
-            'cname': 'Category Name',
-            'pname': 'Product Name',
-            'price': 'Max Price',
+            'location': 'Location Name',
+            'addr': 'Address',
+            'price': 'Price',
         }
 
-        if parameter=='cname':
-            categories= Category.query.filter(Category.name.ilike(f'%{query}%')).all()
-            return render_template('index.html', categories=categories, parameters=parameters, query=query)
-        elif parameter == 'pname':
-            return render_template('index.html', categories=categories, param=parameter, pname=query, parameters=parameters, query=query)
-        elif parameter == 'price':
-            query = float(query)
-            return render_template('index.html', categories=categories, param=parameter, price=query, parameters=parameters, query=query)
+        for lot in parking_lots:
+            lot.parking_spots = Parking_spot.query.filter_by(parking_lot_id=lot.id).all()
+        return render_template('index.html', parking_lots=parking_lots, parameters=parameters, query=query, action_url=url_for('index'))
 
-        return render_template('index.html', categories=categories, parameters=parameters)
 
-@app.route('/add_to_cart/<int:product_id>', methods=['POST'])
-@auth_required
-def add_to_cart(product_id):
-        product= Product.query.get(product_id)
-        if not product:
-            flash('Product does not exist')
-            return redirect(url_for('index'))
-        quantity= request.form.get('quantity')
-        try:
-            quantity=int(quantity)
-        except ValueError:
-            flash('Invalid quantity')
-            return redirect(url_for('index'))
-        if quantity <= 0 or quantity > product.quantity:
-            flash(f'Invalid quantity, should be between 1 and {product.quantity}')
-            return redirect(url_for('index'))
 
-        cart =Cart.query.filter_by(user_id=session['user_id'], product_id=product_id).first()
 
-        if cart:
-            if quantity + cart.quantity > product.quantity:
-                flash(f'Invalid quantity, should be between 1 and {product.quantity}')
-                return redirect(url_for('index'))
-            cart.quantity += quantity
-        else:
-            cart = Cart(user_id=session['user_id'], product_id=product_id, quantity=quantity)
-            db.session.add(cart)
+@app.route('/book_parking/<int:spot_id>/<int:lot_id>', methods=['GET', 'POST'])
+def book_parking(spot_id, lot_id):
+    if 'user_id' not in session:
+        flash('Please log in to book a spot.')
+        return redirect(url_for('login'))
 
-        db.session.commit()
-        flash('Product added to cart successfully')
-        return redirect(url_for('index'))
+    user_id = session['user_id']
+    spot = Parking_spot.query.get(spot_id)
+    lot = Parking_lot.query.get(lot_id)
+
+    return render_template('book_parking.html', spot=spot, lot=lot, user_id=user_id)
+    
+    
+    
+
 
                                                 #login page
 @app.route('/login')
@@ -110,13 +105,22 @@ def login_post():
     if not user:
         flash('Username does not exist')
         return redirect(url_for('login'))
-    if not check_password_hash(user.passhash, password):
+    if not check_password_hash(user.password, password):
         flash('Incorrect password')
         return redirect(url_for('login'))
     
     session['user_id'] = user.id
     flash('Login successful')
     return redirect(url_for('index'))
+
+
+
+@app.route('/logout')
+def logout():
+    session.pop('user_id', None)
+    flash('You have been logged out')
+    return redirect(url_for('login'))
+
 
 
 
@@ -127,332 +131,433 @@ def register():
 
 @app.route('/register', methods=['POST'])
 def register_post():
-    username= request.form['username']
+    username = request.form['username']
+    email = request.form['email']
     password = request.form['password']
     confirm_password = request.form['confirm_password']
     name = request.form['name']
+    address = request.form['address']
+    pin_code = request.form['pin_code']
 
-    if not username or not password or not confirm_password:
-        flash('Please fill in all fields')
+    if not username or not password or not confirm_password or not email:
+        flash('Please fill in all required fields.')
         return redirect(url_for('register'))
-    
+
     if password != confirm_password:
-        flash('Passwords do not match')
+        flash('Passwords do not match.')
         return redirect(url_for('register'))
-    
-    user = User.query.filter_by(username=username).first()
 
+    user = User.query.filter_by(username=username).first()
     if user:
-        flash('Username already exists')
+        flash('Username already exists.')
         return redirect(url_for('register'))
-    
+
     password_hash = generate_password_hash(password)
-    
-    new_user = User(username=username, passhash=password_hash, name=name)
+
+    new_user = User(
+        username=username,
+        password=password_hash,
+        email=email,
+        name=name,
+        address=address,
+        pin_code=pin_code,
+        is_admin=False
+    )
+
     db.session.add(new_user)
     db.session.commit()
-    return redirect(url_for('login'))
 
+    flash('Registration successful! Please log in.')
+    return redirect(url_for('login'))
 
 
                                                     # profile page
 @app.route('/profile')
 @auth_required
 def profile():
-        user = User.query.get(session['user_id'])
-        return render_template('profile.html', user=user)
+    user = User.query.get(session['user_id'])
+    return render_template('profile.html', user=user)
 
 @app.route('/profile', methods=['POST'])
 @auth_required
 def profile_post():
     username = request.form.get('username')
     cpassword = request.form.get('cpassword')
-    password = request.form.get('password')
+    new_password = request.form.get('password')
     name = request.form.get('name')
+    email = request.form.get('email')
+    address = request.form.get('address')
+    pin_code = request.form.get('pin_code')
 
-    if not username or not cpassword or not password:
-        flash('Please fill in all required fields')
+    if not username or not cpassword or not new_password:
+        flash('Please fill in all required fields.')
         return redirect(url_for('profile'))
-    
-    user= User.query.get(session['user_id'])
-    if not check_password_hash(user.passhash, cpassword):
-        flash('Current password is incorrect')
+
+    user = User.query.get(session['user_id'])
+
+    if not check_password_hash(user.password, cpassword):
+        flash('Current password is incorrect.')
         return redirect(url_for('profile'))
-    
+
     if username != user.username:
-        new_username = User.query.filter_by(username=username).first()
-        if new_username:
-            flash('Username already exists')
+        if User.query.filter_by(username=username).first():
+            flash('Username already exists.')
             return redirect(url_for('profile'))
-    
-    new_passhash_hash = generate_password_hash(password)
+
     user.username = username
-    user.passhash = new_passhash_hash
+    user.password = generate_password_hash(new_password)
     user.name = name
+    user.email = email
+    user.address = address
+    user.pin_code = pin_code
+
     db.session.commit()
-    flash('Profile updated successfully')
+    flash('Profile updated successfully.')
     return redirect(url_for('profile'))
-    
-@app.route('/logout')
-@auth_required
-def logout():
-    session.pop('user_id', None)
-    flash('You have been logged out')
-    return redirect(url_for('login'))
 
 
                                                 # admin page
-                                                # category
+                                                # parking_lot
 @app.route('/admin')
 @admin_required
 def admin():
-    categories= Category.query.all()
-    return render_template('admin.html', categories=categories)    
+    parking_lots= Parking_lot.query.all()
+    query = request.args.get('query', '').strip()
+    if query:
+        try:
+            price_limit = float(query)
+            parking_lots = Parking_lot.query.filter(Parking_lot.price_per_hour <= price_limit).all()
+        except ValueError:
+            parking_lots = Parking_lot.query.filter(
+                (Parking_lot.name.ilike(f'%{query}%')) |
+                (Parking_lot.address.ilike(f'%{query}%'))).all()
+    else:
+        parking_lots = Parking_lot.query.all()
+    return render_template('admin.html', parking_lots=parking_lots, query=query, action_url=url_for('admin'))    
 
-@app.route('/categories/add')
-@admin_required
-def add_category():
-    return render_template('category/add.html')
 
-@app.route('/categories/add', methods=['POST'])
+@app.route('/parking_lots/add')
 @admin_required
-def add_category_post():
+def add_parking_lot():
+    return render_template('parking_lot/add.html')
+
+@app.route('/parking_lots/add', methods=['POST'])
+@admin_required
+def add_parking_lot_post():
     name= request.form.get('name')
+    address = request.form.get('address')
+    pin_code = request.form.get('pin_code')
+    price_per_hour = request.form.get('price_per_hour')
+    max_no_spot = request.form.get('max_no_spot')
 
-    if not name:
+    if not all([name, address, pin_code, price_per_hour, max_no_spot]):
         flash('Please fill out all fields')
-        return render_template('add_category')
+        return render_template('parking_lot/add.html')
 
-    # category = Category.query.filter_by(name=name).first()
-    # if category:
-    #     flash('Username already exists')
-    #     return redirect(url_for('admin'))
-
-    category = Category(name=name)
-    db.session.add(category)
+    parking_lot = Parking_lot(name=name,address=address, pin_code=pin_code, price_per_hour=price_per_hour, max_no_spot=max_no_spot)
+    db.session.add(parking_lot)
     db.session.commit()
-    flash('Category added successfully')
-    return redirect(url_for('admin'))
 
-@app.route('/categories/<int:id>/show')
-@admin_required
-def show_category(id):
-    category= Category.query.get(id)
-    return render_template('category/show.html', category=category)
+        # Auto-create ParkingSpots
+    try:
+        spot_count = int(max_no_spot)
+    except ValueError:
+        spot_count = 0
 
-@app.route('/categories/<int:id>/edit')
+    if spot_count > 0:
+        for _ in range(spot_count):
+            parking_spot = Parking_spot(parking_lot_id=parking_lot.id, status='available')
+            db.session.add(parking_spot)
+    db.session.commit()
+    flash('parking lot added successfully')
+    return redirect(url_for('show_parking_lot', id=parking_lot.id))
+
+
+
+@app.route('/parking_lots/<int:id>/show')
 @admin_required
-def edit_category(id):
-    category= Category.query.get(id)
-    if not category:
-        flash('Category does not exist')
+def show_parking_lot(id):
+    parking_lot= Parking_lot.query.get(id)
+    return render_template('parking_lot/show.html', parking_lot=parking_lot)
+
+
+
+@app.route('/parking_lots/<int:id>/edit')
+@admin_required
+def edit_parking_lot(id):
+    parking_lot= Parking_lot.query.get(id)
+    if not parking_lot:
+        flash('parking_lot does not exist')
         return redirect(url_for('admin'))
-    return render_template('category/edit.html', category=category)
+    return render_template('parking_lot/edit.html', parking_lot=parking_lot)
 
-@app.route('/categories/<int:id>/edit', methods=['POST'])
+@app.route('/parking_lots/<int:id>/edit', methods=['POST'])
 @admin_required
-def edit_category_post(id):
-    category= Category.query.get(id)
-    if not category:
-        flash('Category does not exist')
+def edit_parking_lot_post(id):
+    parking_lot= Parking_lot.query.get(id)
+    if not parking_lot:
+        flash('parking lot does not exist')
         return redirect(url_for('admin'))
     
     name= request.form.get('name')
-    if not name:
+    address = request.form.get('address')
+    pin_code = request.form.get('pin_code')
+    price_per_hour = request.form.get('price_per_hour')
+    max_no_spot_raw = request.form.get('max_no_spot')
+
+    if not all([name, address, pin_code, price_per_hour, max_no_spot_raw]):
         flash('Please fill out all fields')
-        return render_template(url_for('edit_category', id=id))
+        return render_template(url_for('edit_parking_lot', id=id))          
+             # Convert max_no_spot to integer
+    try:
+        new_count = int(max_no_spot_raw)
+    except ValueError:
+        flash('Invalid number for maximum spots')
+        return redirect(url_for('edit_parking_lot', id=id))
     
-    # category = Category.query.filter_by().first()
-    # if category:
-    #     flash('Username already exists')
-    #     return redirect(url_for('admin'))
-    category.name=name
+    old_count = parking_lot.max_no_spot
+    parking_lot.name=name
+    parking_lot.address=address
+    parking_lot.pin_code=pin_code
+    parking_lot.price_per_hour=price_per_hour
+    parking_lot.max_no_spot=new_count
+    db.session.commit()         
+        #update  parkingspots
+    if new_count > old_count:
+        for _ in range(new_count - old_count):
+            new_spot = Parking_spot(parking_lot_id=parking_lot.id, status='available')
+            db.session.add(new_spot)
+
+    elif new_count < old_count:
+        excess = old_count - new_count
+        available_spots = Parking_spot.query.filter_by(
+            parking_lot_id=parking_lot.id, status='available').limit(excess).all()
+
+        if len(available_spots) < excess:
+            flash('Cannot reduce spots below number of currently occupied ones')
+            return redirect(url_for('edit_parking_lot', id=id))
+
+        for spot in available_spots:
+            db.session.delete(spot)
+
     db.session.commit()
-    flash('Category updated successfully')
+    flash('parking lot updated successfully')
     return redirect(url_for('admin'))
 
-@app.route('/categories/<int:id>/delete')
-@admin_required
-def delete_category(id):
-    category= Category.query.get(id)
-    return render_template('category/delete.html', category=category)
 
-@app.route('/categories/<int:id>/delete', methods=['POST'])
+
+@app.route('/parking_lots/<int:id>/delete')
 @admin_required
-def delete_category_post(id):
-    category= Category.query.get(id)
-    db.session.delete(category)
+def delete_parking_lot(id):
+    parking_lot= Parking_lot.query.get(id)
+    return render_template('parking_lot/delete.html', parking_lot=parking_lot)
+
+@app.route('/parking_lots/<int:id>/delete', methods=['POST'])
+@admin_required
+def delete_parking_lot_post(id):
+    parking_lot= Parking_lot.query.get(id)
+    occupied_spots = [spot for spot in parking_lot.parking_spots if spot.status == 'occupied']
+
+    if occupied_spots:
+        flash('Cannot delete parking lot. Some spots are still occupied.')
+        return redirect(url_for('admin'))
+    db.session.delete(parking_lot)
     db.session.commit()
-    flash('Category deleted successfully')
+    flash('parking lot deleted successfully')
     return redirect(url_for('admin'))
 
-                                            # product
-@app.route('/product/add/<int:category_id>')
+                                            # parking_spot
+
+@app.route('/parking_spot/<int:id>/detail')
 @admin_required
-def add_product(category_id):
-    categories= Category.query.all()
-    category= Category.query.get(category_id)
-    if not category:
-        flash('Category does not exist')
+def detail_parking_spot(id):
+    parking_lots= Parking_lot.query.all()
+    parking_spot= Parking_spot.query.get(id)
+    return render_template('parking_spot/detail.html', parking_lots=parking_lots, parking_spot=parking_spot)
+
+
+@app.route('/parking_spot/<int:id>/delete')
+@admin_required
+def delete_parking_spot(id):
+    parking_spot=Parking_spot.query.get(id)
+    if not parking_spot:
+        flash('Parking spot does not exist')
         return redirect(url_for('admin'))
-    now = datetime.now().strftime('%Y-%m-%d')
-    return render_template('product/add.html', category=category, categories=categories, now=now)
+    return render_template('parking_spot/delete.html', parking_spot=parking_spot)
 
-@app.route('/product/add/', methods=['POST'])
+@app.route('/parking_spot/<int:id>/delete', methods=['POST'])
 @admin_required
-def add_product_post():
-    name=request.form.get('name')
-    price=request.form.get('price')
-    category_id=request.form.get('category_id')
-    quantity=request.form.get('quantity')
-    man_date=request.form.get('man_date')
-
-    category= Category.query.get(category_id)
-    if not category:
-            flash('Category does not exist')
-            return redirect(url_for('admin'))
-
-    try:
-        quantity=int(quantity)
-        price= float(price)
-        man_date= datetime.strptime(man_date, '%Y-%m-%d')
-    except ValueError:
-        flash('Invalid quantity or price')
-        return redirect(url_for('add_product', category_id=category_id))
-    
-    if price <=0 or quantity <=0:
-        flash('Invalid quantity or price')
-        return redirect(url_for('add_product', category_id=category_id))
-
-    if man_date > datetime.now():
-        flash('Invalid Manufacturing date')
-        return redirect(url_for('add_product', category_id=category_id))
-    
-   
-    product = Product(name=name, price=price, category=category, quantity=quantity, man_date=man_date)
-    db.session.add(product)
-    db.session.commit()
-    flash('Category added successfully')
-    return redirect(url_for('show_category', id= category_id))
-
-@app.route('/product/<int:id>/edit')
-@admin_required
-def edit_product(id):
-    categories= Category.query.all()
-    product= Product.query.get(id)
-    return render_template('product/edit.html', categories=categories, product=product)
-
-@app.route('/product/<int:id>/edit', methods=['POST'])
-@admin_required
-def edit_product_post(id):
-    name=request.form.get('name')
-    price=request.form.get('price')
-    category_id=request.form.get('category_id')
-    quantity=request.form.get('quantity')
-    man_date=request.form.get('man_date')
-
-    category= Category.query.get(category_id)
-    if not category:
-            flash('Category does not exist')
-            return redirect(url_for('admin'))
-
-    try:
-        quantity=int(quantity)
-        price= float(price)
-        man_date= datetime.strptime(man_date, '%Y-%m-%d')
-    except ValueError:
-        flash('Invalid quantity or price')
-        return redirect(url_for('add_product', category_id=category_id))
-    
-    if price <=0 or quantity <=0:
-        flash('Invalid quantity or price')
-        return redirect(url_for('add_product', category_id=category_id))
-
-    if man_date > datetime.now():
-        flash('Invalid Manufacturing date')
-        return redirect(url_for('add_product', category_id=category_id))
-    
-    
-    product = Product.query.get(id)
-    product.name=name
-    product.price=price
-    product.category=category
-    product.quantity=quantity
-    product.man_date=man_date
-    db.session.commit()
-    flash('Product updated successfully')
-    return redirect(url_for('show_category', id= category_id))
-
-
-@app.route('/product/<int:id>/delete')
-@admin_required
-def delete_product(id):
-    product=Product.query.get(id)
-    if not product:
-        flash('Product does not exist')
+def delete_parking_spot_post(id):
+    parking_spot=Parking_spot.query.get(id)
+    if not parking_spot:
+        flash('Parking spot does not exist')
         return redirect(url_for('admin'))
-    return render_template('product/delete.html', product=product)
-
-@app.route('/product/<int:id>/delete', methods=['POST'])
-@admin_required
-def delete_product_post(id):
-    product=Product.query.get(id)
-    if not product:
-        flash('Product does not exist')
-        return redirect(url_for('admin'))
-    category_id= product.category.id
-    db.session.delete(product)
-    db.session.commit()
-    flash('Product deleted successfully')
-    return redirect(url_for('show_category', id=category_id))
-
-@app.route('/cart')
-@auth_required
-def cart():
-    carts= Cart.query.filter_by(user_id=session['user_id']).all()
-    total= sum(cart.product.price * cart.quantity for cart in carts)
-    return render_template('cart.html', carts=carts, total=total)
-
-@app.route('/cart/<int:id>/delete', methods=['POST'])
-@auth_required
-def delete_cart(id):
-    cart= Cart.query.get(id)
-    if not cart:
-        flash('Cart does not exist')
-        return redirect(url_for('cart'))
-    if cart.user_id != session['user_id']:
-        flash('You are not authorized to access this page')
-        return redirect(url_for('cart'))
-    db.session.delete(cart)
-    db.session.commit()
-    flash('Cart deleted successfully')
-    return redirect(url_for('cart'))
-
-@app.route('/checkout', methods=['POST'])
-@auth_required
-def checkout():
-    carts= Cart.query.filter_by(user_id=session['user_id']).all()
-    if not carts:
-        flash('Cart is empty')
-        return redirect(url_for('cart'))
-    
-    transaction= Transaction(user_id=session['user_id'], datetime=datetime.now())
-    for cart in carts:
-        order = Order(transaction=transaction, product=cart.product, quantity=cart.quantity, price=cart.product.price)
-        if cart.product.quantity < cart.quantity:
-            flash(f'Product {cart.product.name} is out of stock')
-            return redirect (url_for('delete_cart', id=cart.id))
-        cart.product.quantity -= cart.quantity
-        db.session.add(order)
-        db.session.delete(cart)
-    db.session.add(transaction)
-    db.session.commit()
-    flash('Order placed successfully')
-    return redirect(url_for('cart'))
+    parking_lot_id = parking_spot.parking_lot_id
+    if parking_spot.status.lower() == 'a': 
+        db.session.delete(parking_spot)
+        parking_lot = Parking_lot.query.get(parking_spot.parking_lot_id)
+        parking_lot.max_no_spot -= 1
+        db.session.commit()
+        flash('Parking spot deleted successfully.')
+    else:
+        flash('Cannot delete. Parking spot is currently occupied.')
 
     
-@app.route('/orders')
+
+    return redirect(url_for('show_parking_lot', id=parking_lot_id))
+
+
+
+                                # booking_spot
+@app.route('/booking_spot')
+def booking_spot_page():
+    if 'user_id' not in session:
+        flash("Please log in to view your bookings.")
+        return redirect(url_for('login'))
+
+    user_id = session['user_id']
+    reservations = Reservation.query.filter_by(user_id=user_id, leaving_tstamp=None).all()
+    booking_history = Reservation.query.filter(Reservation.user_id == user_id, Reservation.leaving_tstamp != None).order_by(Reservation.leaving_tstamp.desc()).all()
+
+    return render_template('booking_spot.html', reservations=reservations, booking_history=booking_history)
+
+@app.route('/booking_spot', methods=['POST'])
+def booking_spot():
+    if 'user_id' not in session:
+        flash('You must be logged in to make a booking.')
+        return redirect(url_for('login'))
+
+    user_id = request.form.get('user_id')
+    parking_spot_id = request.form.get('parking_spot_id')
+    parking_lot_id = request.form.get('parking_lot_id')
+    vehicle_number = request.form.get('vehicle_number')
+
+    spot = Parking_spot.query.get(parking_spot_id)
+    lot = Parking_lot.query.get(parking_lot_id)
+    if spot and lot and spot.status != 'occupied':
+        spot.status = 'occupied'
+        cost_per_time = lot.price_per_hour
+        db.session.add(Booking_spot(user_id=user_id, parking_spot_id=parking_spot_id))
+
+        reservation = Reservation(
+            user_id=user_id,
+            parking_spot_id=parking_spot_id,
+            vehicle_number=vehicle_number,
+            cost_per_time=cost_per_time
+        )
+        db.session.add(reservation)
+        db.session.commit()
+        flash('Spot reserved successfully!')
+    else:
+        flash('Spot is already occupied.',)
+
+    return redirect(url_for('booking_spot_page'))
+
+
+
+
+
+@app.route('/release/<int:reservation_id>', methods=['POST'])
+def release_spot(reservation_id):
+    reservation = Reservation.query.get(reservation_id)
+    spot = Parking_spot.query.get(reservation.parking_spot_id)
+    if spot:
+        spot.status = 'available'
+
+    if reservation.leaving_tstamp is not None:
+        flash("This spot has already been released.")
+        return redirect(url_for('booking_spot_page'))
+
+    reservation.leaving_tstamp = datetime.utcnow()
+
+    db.session.commit()
+    flash("Parking spot released successfully.")
+    return redirect(url_for('booking_spot_page'))
+
+
+
+@app.route('/summery')
 @auth_required
-def orders():
-    transactions = Transaction.query.filter_by(user_id=session['user_id']).order_by(Transaction.datetime.desc()).all()
-    return render_template('orders.html', transactions = transactions)
+def summery():
+    return render_template('summery.html')
+
+@app.route('/search')
+@auth_required
+def search():
+    return render_template('searchbar.html')
+
+
+@app.route('/users')
+def users():
+    if 'user_id' not in session:
+        flash("Please log in first.")
+        return redirect(url_for('login'))
+
+    current_user = User.query.get(session['user_id'])
+
+    if not current_user or not current_user.is_admin:
+        flash("Access denied. Only admin can view this page.")
+        return redirect(url_for('index'))
+    users = User.query.all()
+    return render_template('users.html', users=users)
+
+
+@app.route('/summary')
+def summary():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+
+    user_id = session['user_id']
+    user = User.query.get(user_id)
+    is_admin = user.is_admin
+
+    if is_admin:
+        revenue_data = db.session.query(
+            Parking_lot.name,
+            func.sum(Reservation.cost_per_time).label('revenue')
+        ).select_from(Parking_lot)\
+         .join(Parking_spot, Parking_spot.parking_lot_id == Parking_lot.id)\
+         .join(Reservation, Reservation.parking_spot_id == Parking_spot.id)\
+         .group_by(Parking_lot.name).all()
+
+        revenue_labels = [lot for lot, _ in revenue_data]
+        revenue_values = [revenue or 0 for _, revenue in revenue_data]
+
+        occupancy_data = db.session.query(
+            Parking_lot.name,
+            func.count(func.nullif(Parking_spot.status != 'available', True)).label('available'),
+            func.count(func.nullif(Parking_spot.status != 'occupied', True)).label('occupied')
+        ).select_from(Parking_lot)\
+         .join(Parking_spot, Parking_spot.parking_lot_id == Parking_lot.id)\
+         .group_by(Parking_lot.name).all()
+
+        lot_labels = [lot for lot, _, _ in occupancy_data]
+        available_counts = [available for _, available, _ in occupancy_data]
+        occupied_counts = [occupied for _, _, occupied in occupancy_data]
+
+        return render_template('summary.html',
+                               is_admin=True,
+                               revenue_labels=revenue_labels,
+                               revenue_values=revenue_values,
+                               lot_labels=lot_labels,
+                               available_counts=available_counts,
+                               occupied_counts=occupied_counts)
+
+    else:
+        user_usage = db.session.query(
+            Parking_lot.name,
+            func.count(Reservation.id)
+        ).select_from(Reservation)\
+         .join(Parking_spot, Reservation.parking_spot_id == Parking_spot.id)\
+         .join(Parking_lot, Parking_spot.parking_lot_id == Parking_lot.id)\
+         .filter(Reservation.user_id == user_id)\
+         .group_by(Parking_lot.name).all()
+
+        used_lot_labels = [lot for lot, _ in user_usage]
+        usage_hours = [count for _, count in user_usage]
+
+        return render_template('summary.html',
+                               is_admin=False,
+                               used_lot_labels=used_lot_labels,
+                               usage_hours=usage_hours)
+

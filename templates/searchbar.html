@@ -1,35 +1,25 @@
-<div class="container-fluid mt-3" >
-    <div class="row">
-        <div class="cil-md-12">
-            <form action="" method="GET">
-                <div class="input-group">
-                    <select name="parameter" id="parameter" class="parameter form-select">
-                        {% for parameter in parameters %}
-                            {% if param and parameter == param %}
-                                <option value="{{parameter}}" selected>{{parameters[parameter]}}</option>
-                            {% else %}
-                                <option value="{{parameter}}">{{parameters[parameter]}}</option>
-                            {% endif %}
-                        {% endfor %}
-                    </select>
-                    <form action="{{ url_for('index') }}" method="GET" class="input-group mb-3">
-                        <input type="text" 
-                            value="{{ query }}" 
-                            name="query" 
-                            class="form-control w-50" 
-                            placeholder="Search for...">
-                            
-                        <div class="input-group-append">
-                            <a href="{{ url_for('index') }}" class="btn btn-outline-danger" type="button">
-                                <i class="fas fa-backspace"></i> Clear
-                            </a>
-                            <button class="btn btn-outline-primary" type="submit">
-                                <i class="fa fa-search"></i> Search
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </form>
+<!-- templates/searchbar.html -->
+<div class="container my-4">
+    <form action="{{ action_url }}" method="GET" class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="input-group shadow-sm">
+                <span class="input-group-text bg-white border-end-0">
+                    <i class="fas fa-search text-muted"></i>
+                </span>
+                <input type="text"
+                       name="query"
+                       class="form-control border-start-0 border-end-0"
+                       value="{{ query }}"
+                       placeholder="Search by location, address, or max price"
+                       aria-label="Search" />
+
+                <button class="btn btn-outline-primary" type="submit">
+                    <i class="fas fa-search me-1"></i> Search
+                </button>
+                <a href="{{ action_url }}" class="btn btn-outline-danger">
+                    <i class="fas fa-times me-1"></i> Clear
+                </a>
+            </div>
         </div>
-    </div>
+    </form>
 </div>

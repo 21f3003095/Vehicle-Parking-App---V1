@@ -1,0 +1,60 @@
+{% extends 'layout.html' %}
+
+{% block title %}
+    Show parking_spot details
+{% endblock %}
+
+{% block content %}
+<div class="container my-5">
+    <div class="card shadow-lg rounded-3" style="max-width: 500px; margin: auto;">
+        <div class="card-header bg-warning text-dark text-center fw-bold fs-5 rounded-top-3">
+            Show Parking Spot Details
+        </div>
+        <div class="card-body">
+
+            <form>
+                <div class="mb-3 row">
+                    <label class="col-sm-5 col-form-label fw-semibold">ID:</label>
+                    <div class="col-sm-7">
+                        <input type="text" class="form-control text-center" value="{{ parking_spot.id }}" readonly>
+                    </div>
+                </div>
+
+                <div class="mb-3 row">
+                    <label class="col-sm-5 col-form-label fw-semibold">Customer ID:</label>
+                    <div class="col-sm-7">
+                        <input type="text" class="form-control text-center" value="{{ parking_spot.reservation.user_id if parking_spot.reservation else 'N/A' }}" readonly>
+                    </div>
+                </div>
+
+                <div class="mb-3 row">
+                    <label class="col-sm-5 col-form-label fw-semibold">Vehicle Number:</label>
+                    <div class="col-sm-7">
+                        <input type="text" class="form-control text-center" value="{{ parking_spot.reservation.vehicle_number if parking_spot.reservation else 'N/A' }}" readonly>
+                    </div>
+                </div>
+
+                <div class="mb-3 row">
+                    <label class="col-sm-5 col-form-label fw-semibold">Date/Time of Parking:</label>
+                    <div class="col-sm-7">
+                        <input type="text" class="form-control text-center" 
+                            value="{{ parking_spot.reservation.parking_tstamp.strftime('%d-%m-%Y %I:%M %p') if parking_spot.reservation else 'N/A' }}" readonly>
+                    </div>
+                </div>
+
+                <div class="mb-4 row">
+                    <label class="col-sm-5 col-form-label fw-semibold">Est. Parking Cost:</label>
+                    <div class="col-sm-7">
+                        <input type="text" class="form-control text-center" 
+                            value="{{ parking_spot.reservation.cost_per_time if parking_spot.reservation else 'N/A' }}" readonly>
+                    </div>
+                </div>
+                <div class="text-center">
+                    <a href="{{ url_for('show_parking_lot', id=parking_spot.parking_lot.id) }}" class="btn btn-outline-primary px-4">Close</a>
+                </div>
+            </form>
+
+        </div>
+    </div>
+</div>
+{% endblock %}

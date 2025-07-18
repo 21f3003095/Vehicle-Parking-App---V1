@@ -1,70 +1,78 @@
 {% extends 'layout.html' %}
 
-{% block content %}
-    {% include 'searchbar.html' with context  %}
-    <hr>
-    <div class="categories-list">
-        {% for category in categories %}
-            <h2>{{category.name}}</h2>
-            <div class="products">    
-                {% for product in category.products %}
-                {% if (param == 'pname' and pname.lower() in product.name.lower()) or (param == 'price' and product.price <= price) or (not param) %}
-                    <div class="card" style="width: 19rem;">
-                    <img src="https://picsum.photos/200/200" class="card-img-top" alt="{{product.name}}">
-                    <div class="card-body">
-                        <h5 class="card-title">{{product.name}}</h5>
-                        <p class="card-text">
-                            <div class="price">
-                                <strong>Price:</strong>
-                                &#8377;{{product.price}}
-                            </div>
-                            <div class="quantity">
-                                <strong>Available:</strong>
-                                {{product.quantity}}
-                            </div>
-                            <div class="man_date">
-                                <strong>Manufacturing:</strong>
-                                {{product.man_date}}
-                            </div>
-                        </p>
-                        <div class="quantity_input">
-                            <form action="{{url_for('add_to_cart', product_id=product.id)}}"
-                                method="POST"
-                                class="form">
-                                    <label for="Quantity"></label>
-                                    <input class="form-control" 
-                                    type="number" name="quantity" 
-                                    id="quantity" min="1" 
-                                    max="{{product.quantity}}" 
-                                    value="1">
-
-                                <input type="submit" value="Add to Cart" class="btn btn-success">
-                            </form>
-                        </div>
-                    </div>
-                    </div>
-                {% endif %}
-                {% endfor %}
-            </div>
-        {% endfor %}
-    </div>
+{% block title %}
+    Home | Parking App
 {% endblock %}
 
-{% block style %}
-<style>
-    .categories-list {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-    }
-    .products {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-    }
-    .card {
-        margin: 10px;
-    }
-</style>
-    
+{% block content %}
+
+<div class="container my-5">
+    {% include 'searchbar.html' with context %}
+
+    <h1 class="display-3 text-center mb-4 fw-bold text-primary">Find Your Parking Spot</h1>
+    <div class="row">
+        {% for lot in parking_lots %}
+        <div class="col-md-6 col-lg-4 mb-4">
+            <div class="card shadow-lg border-0 h-100 rounded-5 p-3" >
+                <div class="card-header rounded-5 text-center bg-success text-white py-4">
+                    <h5 class="card-title fw-bold mb-0">{{ lot.name }}</h5>
+                </div>
+                <div class="card-body d-flex flex-column p-4">
+                    <div class="d-flex align-items-start mb-2">
+                        <i class="fas fa-map-marker-alt text-danger me-2 mt-1"></i>
+                        <p class="mb-0 text-muted small">
+                            {{ lot.address }}
+                        </p>
+                    </div>
+                    <p class="mb-2">
+                        <i class="fas fa-tag text-success me-1"></i> ₹{{ lot.price_per_hour }} per hour
+                    </p>
+
+                    {% set total = lot.parking_spots|length %}
+                    {% set occupied = lot.parking_spots | selectattr('status', 'equalto', 'occupied') | list | length %}
+                    {% set available = total - occupied %}
+                    {% set percent = (occupied / total * 100) if total > 0 else 0 %}
+
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <p class="mb-0">
+                            <i class="fas fa-car me-1 text-secondary"></i>
+                            Available: <strong>{{ available }}</strong> / {{ total }}
+                        </p>
+                        <a href="https://www.google.com/maps/search/?api=1&query={{ lot.address | urlencode }}" 
+                           target="_blank" class="text-decoration-none fw-semibold">
+                            <i class="fas fa-route me-1 text-primary"></i> Find Route
+                        </a>
+                    </div>
+
+                    <div class="progress mb-3" style="height: 8px;">
+                        <div class="progress-bar 
+                            {% if percent == 100 %}bg-danger
+                            {% elif percent > 50 %}bg-warning
+                            {% else %}bg-success
+                            {% endif %}" 
+                            style="width: {{ percent }}%;">
+                        </div>
+                    </div>
+
+                    <div class="mt-auto text-center">
+                        {% if available > 0 %}
+                            {% set available_spot = lot.parking_spots | selectattr('status', 'equalto', 'available') | list | first %}
+                            {% if available_spot %}
+                                <a href="{{ url_for('book_parking', lot_id=lot.id, spot_id=available_spot.id) }}" class="btn btn-primary">
+                                    <i class="fas fa-parking me-1"></i> Book Now
+                                </a>
+                            {% endif %}
+                        {% else %}
+                            <button class="btn btn-secondary" disabled>
+                                <i class="fas fa-ban me-1"></i> Full
+                            </button>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
 {% endblock %}

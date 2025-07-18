@@ -1,0 +1,151 @@
+{% extends "layout.html" %}
+{% block content %}
+
+
+<div class="container mt-5">
+
+  {% if is_admin %}
+  <h2 class="text-center mb-5">Admin Summary Dashboard</h2>
+  <div class="row">
+
+    <div class="col-md-4 chart-card text-center me-auto">
+      <h5 class="mb-3">Revenue from Each Parking Lot</h5>
+      <canvas id="revenueChart"></canvas>
+    </div>
+
+    <div class="col-md-7 chart-card text-center ms-auto" style="min-height: 500px;">
+      <h5 class="mb-3">Available vs Occupied Parking Spots</h5>
+      <canvas id="occupancyChart"></canvas>
+    </div>
+
+  </div>
+
+  {% else %}
+  
+  <h2 class="text-center mb-5">Your Parking Spot Usage</h2>
+  <div class="row justify-content-center">
+    <div class="col-md-10 chart-card text-center">
+      <h5 class="mb-4">Summary of Already Used Parking Spots</h5>
+      <canvas id="userUsageChart"></canvas>
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+
+<script>
+Chart.register(ChartDataLabels);  
+
+{% if is_admin %}
+new Chart(document.getElementById('revenueChart'), {
+  type: 'doughnut',
+  data: {
+    labels: {{ revenue_labels | tojson }},
+    datasets: [{
+      data: {{ revenue_values | tojson }},
+      backgroundColor: ['#60a5fa', '#34d399', '#fbbf24', '#f87171']
+    }]
+  },
+  options: {
+    plugins: {
+      legend: { position: 'bottom' },
+      datalabels: {
+        color: '#000',
+        formatter: (value) => '₹' + value,
+        font: { weight: 'bold' }
+      }
+    }
+  }
+});
+
+new Chart(document.getElementById('occupancyChart'), {
+  type: 'bar',
+  data: {
+    labels: {{ lot_labels | tojson }},
+    datasets: [
+      {
+        label: 'Available',
+        data: {{ available_counts | tojson }},
+        backgroundColor: '#34d399'
+      },
+      {
+        label: 'Occupied',
+        data: {{ occupied_counts | tojson }},
+        backgroundColor: '#f87171'
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    scales: {
+      x: { title: { display: true, text: 'Parking Lot' } },
+      y: { title: { display: true, text: 'Number of Spots' } }
+    },
+    plugins: {
+      legend: { position: 'top' },
+      datalabels: {
+        anchor: 'end',
+        align: 'top',
+        color: '#000',
+        font: { weight: 'bold' }
+      }
+    }
+  },
+  plugins: [ChartDataLabels]
+});
+
+{% else %}
+new Chart(document.getElementById('userUsageChart'), {
+  type: 'bar',
+  data: {
+    labels: {{ used_lot_labels | tojson }},
+    datasets: [{
+      label: 'Times Used',
+      data: {{ usage_hours | tojson }},
+      backgroundColor: '#60a5fa'
+    }]
+  },
+  options: {
+    responsive: true,
+    scales: {
+      x: { title: { display: true, text: 'Parking Lot' } },
+      y: { title: { display: true, text: 'Number of Reservations' } }
+    },
+    plugins: {
+      legend: { display: false },
+      datalabels: {
+        anchor: 'end',
+        align: 'top',
+        color: '#000',
+        font: { weight: 'bold' }
+      }
+    }
+  },
+  plugins: [ChartDataLabels]
+});
+{% endif %}
+</script>
+
+{% endblock %}
+
+{% block style %}
+<style>
+  .chart-card {
+    padding: 25px;
+    border-radius: 15px;
+    box-shadow: 0 0 10px rgba(0,0,0,0.1);
+    background: #ffffff;
+    margin-bottom: 40px;
+    height: 100%;
+  }
+
+  .row {
+    margin-bottom: 30px;
+  }
+</style>
+
+  
+{% endblock %}

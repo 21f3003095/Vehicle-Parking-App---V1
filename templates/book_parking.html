@@ -1,0 +1,56 @@
+{% extends 'layout.html' %}
+
+{% block title %}
+    Book Parking Spot
+{% endblock %}
+
+{% block content %}
+
+
+<div class="container mt-5">
+    <div class="card-form ">
+        <h2 class="text-center text-primary mb-4">Book Your Parking Spot</h2>
+        <form method="POST" action="{{ url_for('booking_spot') }}">
+            <div class="mb-3">
+                <label class="form-label">Spot ID</label>
+                <input type="text" class="form-control" name="parking_spot_id" value="{{ spot.id }}" readonly>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Lot ID</label>
+                <input type="text" class="form-control" name="parking_lot_id" value="{{ lot.id }}" readonly>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">User ID</label>
+                <input type="text" class="form-control" name="user_id" value="{{ user_id }}" readonly>
+            </div>
+            <div class="mb-4">
+                <label class="form-label">Vehicle Number</label>
+                <input type="text" name="vehicle_number" class="form-control" required placeholder="e.g., AP31XX1234" maxlength="10" style="text-transform: uppercase;">
+            </div>
+            <div class="d-flex justify-content-center gap-3">
+                <button type="submit" class="btn btn-success px-4">
+                    <i class="fas fa-parking me-2"></i>Reserve
+                </button>
+                <a href="{{ url_for('index') }}" class="btn btn-outline-secondary px-4">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block style %}
+<style>
+    .form-label {
+        font-weight: 600;
+    }
+    .card-form {
+        max-width: 600px;
+        margin: 0 auto;
+        padding: 30px;
+        border-radius: 15px;
+        background-color: #fff;
+        box-shadow: 0 0 20px rgba(0,0,0,0.08);
+    }
+</style>
+    
+{% endblock %}

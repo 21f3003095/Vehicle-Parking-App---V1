@@ -1,59 +1,76 @@
 {% extends 'layout.html' %}
 
-{% block title %}
-    Profile Page
-{% endblock %}
+{% block title %}Profile Page{% endblock %}
 
 {% block content %}
-    <!-- for profile picture -->
-    <div class="d-flex justify-content-between align-items-center">
-        <h1 class="display-1">
-            Hello <span class="text-muted">@{{ user.username }}</span>
-        </h1>
-        <div class="profile-pic">
-            <img src="https://api.dicebear.com/6.x/lorelei/svg?seed={{ user.username }}" 
-                alt="Profile Picture" 
-                class="img-fluid rounded-circle border border-dark" 
-                style="width: 100px; height: 100px; border: 3px; border-radius: 50%;">
-        </div>
+<div class="container my-5">
+  <div class="card shadow-lg mx-auto" style="max-width: 1100px;">
+    <div class="card-header bg-success text-white text-center rounded-top-3">
+      <h2 class="mb-0">Profile Settings</h2>
     </div>
 
-    <!-- profile  -->
-    <form action="" method="post" class="form">
-        <div class="form-group">
-            <label for="username" class="form-label">Username</label>
-            <input type="text" name="username" id="username" class="form-control" value="{{ user.username }}" required>
+    <div class="card-body p-5">
+      <div class="d-flex justify-content-center mb-4">
+        <div class="text-center">
+          <img src="https://api.dicebear.com/6.x/lorelei/svg?seed={{ user.username or 'avatar' }}" 
+               class="rounded-circle shadow border border-3"
+               style="width: 110px; height: 110px;" alt="Avatar">
+          <h5 class="mt-2 text-muted">@{{ user.username }}</h5>
         </div>
-        <div class="form-group">
-            <label for="cpassword" class="form-label">Current Password</label>
-            <input type="password" name="cpassword" id="cpassword" class="form-control" required>
-        </div>
-        <div class="form-group">
-            <label for="password" class="form-label">New Password</label>
-            <input type="password" name="password" id="password" class="form-control" required> 
-        </div>
-        <div class="form-group">
-            <label for="name" class="form-label">Name</label>
-            <input type="text" name="name" id="name" class="form-control" value="{{ user.name }}" required>
-        </div>
-        <!-- buttons -->
-        <div class="buttons">
-            <div class="form-group m-3">
-                <input type="submit" value="Update" class="btn btn-success">
+      </div>
+
+      <form method="post">
+        <div class="row g-4">
+          <div class="col-md-6">
+            <div class="mb-3">
+              <label for="username" class="form-label fw-semibold">Username</label>
+              <input type="text" id="username" name="username" class="form-control" value="{{ user.username }}" required>
             </div>
-            <a href="{{ url_for('logout') }}" class="btn btn-outline-danger">Logout</a>
+
+            <div class="mb-3">
+              <label for="name" class="form-label fw-semibold">Full Name</label>
+              <input type="text" id="name" name="name" class="form-control" value="{{ user.name }}" required>
+            </div>
+
+            <div class="mb-3">
+              <label for="cpassword" class="form-label fw-semibold">Current Password</label>
+              <input type="password" id="cpassword" name="cpassword" class="form-control" required>
+            </div>
+
+            <div class="mb-3">
+              <label for="password" class="form-label fw-semibold">New Password</label>
+              <input type="password" id="password" name="password" class="form-control" required>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="mb-3">
+              <label for="email" class="form-label fw-semibold">Email</label>
+              <input type="email" id="email" name="email" class="form-control" value="{{ user.email }}" required>
+            </div>
+
+            <div class="mb-3">
+              <label for="address" class="form-label fw-semibold">Address</label>
+              <textarea id="address" name="address" class="form-control" rows="3">{{ user.address }}</textarea>
+            </div>
+
+            <div class="mb-3">
+              <label for="pin_code" class="form-label fw-semibold">Pin Code</label>
+              <input type="text" id="pin_code" name="pin_code" class="form-control" value="{{ user.pin_code }}">
+            </div>
+          </div>
         </div>
-    </form>
 
-
-{% endblock %}
-{% block style %}
-<style>
-    .buttons{
-        display: flex;
-        justify-content: center;
-        align-items: center;
-    }
-</style>
-    
+        <div class="d-flex justify-content-center gap-4 mt-4">
+          <button type="submit" class="btn btn-success px-5 py-2">
+            <i class="fas fa-save me-1"></i> Update
+          </button>
+          <a href="{{ url_for('logout') }}" class="btn btn-outline-danger px-5 py-2">
+            <i class="fas fa-sign-out-alt me-1"></i> Logout
+          </a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
 {% endblock %}

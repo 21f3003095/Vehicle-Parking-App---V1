@@ -1,0 +1,54 @@
+{% extends 'layout.html' %}
+
+{% block content %}
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-lg-10">
+
+      <div class="card shadow-lg border-0 rounded-4">
+        <div class="card-header bg-warning text-dark text-center rounded-top-4">
+          <h3 class="mb-0 fw-bold">Registered Users</h3>
+        </div>
+
+        <div class="card-body p-4">
+
+          {% if users %}
+            <div class="table-responsive">
+              <table class="table table-hover align-middle table-bordered text-center rounded">
+                <thead class="table-light">
+                  <tr class="fw-semibold">
+                    <th scope="col">ID</th>
+                    <th scope="col">Username</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Full Name</th>
+                    <th scope="col">Address</th>
+                    <th scope="col">Pin Code</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for user in users %}
+                    <tr>
+                      <td>{{ user.id }}</td>
+                      <td>{{ user.username }}</td>
+                      <td>{{ user.email }}</td>
+                      <td>{{ user.name }}</td>
+                      <td>{{ user.address }}</td>
+                      <td>{{ user.pin_code }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="alert alert-warning text-center mb-0 rounded">
+              No users registered yet.
+            </div>
+          {% endif %}
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
