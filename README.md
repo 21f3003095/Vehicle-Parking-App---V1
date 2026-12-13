@@ -50,6 +50,51 @@ The Vehicle Parking App simplifies urban parking by providing a centralized plat
 
 ---
 
+## 🖥️ UI Preview
+
+The following screenshots showcase the main pages and user interface of the application.
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="./Demo%20images/landing%20page.png" alt="Landing page" width="100%"><br>
+      <b>Landing Page</b>
+    </td>
+    <td align="center" width="33%">
+      <img src="./Demo%20images/login.png" alt="Login page" width="100%"><br>
+      <b>Login</b>
+    </td>
+    <td align="center" width="33%">
+      <img src="./Demo%20images/register.png" alt="Registration page" width="100%"><br>
+      <b>Registration</b>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="./Demo%20images/parking%20lot.png" alt="Parking lots page" width="100%"><br>
+      <b>Parking Lots</b>
+    </td>
+    <td align="center" width="33%">
+      <img src="./Demo%20images/my%20bookings%20%26%20history.png" alt="My bookings and history" width="100%"><br>
+      <b>My Bookings &amp; History</b>
+    </td>
+    <td align="center" width="33%">
+      <img src="./Demo%20images/summary.png" alt="Summary dashboard" width="100%"><br>
+      <b>Summary Dashboard</b>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="./Demo%20images/summary2.png" alt="Additional summary dashboard view" width="100%"><br>
+      <b>Analytics View</b>
+    </td>
+    <td width="33%"></td>
+    <td width="33%"></td>
+  </tr>
+</table>
+
+---
+
 ## 🗂️ Project Structure
 
 ```
